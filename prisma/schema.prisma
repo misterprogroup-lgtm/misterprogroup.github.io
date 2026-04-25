@@ -1,0 +1,270 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum UserTier {
+  FREE
+  PREMIUM
+}
+
+enum Genre {
+  TRADI_MODERNE
+  ZOUGLOU
+  COUPE_DECALE
+  AFRO_FUSION
+  BOLO_SUPER
+  GOSPEL_TRADI
+}
+
+enum BillingPeriod {
+  MONTHLY
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PENDING_PAYMENT
+  CANCELLED
+  EXPIRED
+}
+
+enum PaymentProvider {
+  CINETPAY
+}
+
+enum PaymentMethodCode {
+  ORANGE_MONEY
+  MTN_MONEY
+  MOOV_MONEY
+  BANK_CARD
+}
+
+enum PaymentStatus {
+  PENDING
+  WAITING_CUSTOMER
+  ACCEPTED
+  REFUSED
+  CANCELLED
+  EXPIRED
+  ERROR
+  PENDING_CONFIGURATION
+}
+
+enum AssetKind {
+  AUDIO
+  COVER
+}
+
+model User {
+  id              String             @id @default(cuid())
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  firstName       String
+  lastName        String
+  email           String             @unique
+  passwordHash    String
+  role            UserRole           @default(USER)
+  tier            UserTier           @default(FREE)
+  favoriteGenres  Genre[]            @default([])
+  tokenVersion    Int                @default(0)
+  isActive        Boolean            @default(true)
+  artists         Artist[]           @relation("ArtistOwner")
+  subscriptions   Subscription[]
+  listeningEvents ListeningHistory[]
+  downloads       Download[]
+  payments        PaymentTransaction[]
+}
+
+model Artist {
+  id               String   @id @default(cuid())
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  slug             String   @unique
+  name             String
+  location         String
+  monthlyListeners Int      @default(0)
+  style            String
+  tagline          String
+  coverFrom        String
+  coverTo          String
+  coverAccent      String
+  coverMotif       String
+  ownerId          String?
+  owner            User?    @relation("ArtistOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  tracks           Track[]
+}
+
+model Track {
+  id               String          @id @default(cuid())
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  slug             String          @unique
+  title            String
+  genre            Genre
+  durationSeconds  Int
+  releaseDate      DateTime
+  description      String
+  plays            Int             @default(0)
+  isPopular        Boolean         @default(false)
+  isNew            Boolean         @default(false)
+  previewFrequency Int             @default(392)
+  coverFrom        String
+  coverTo          String
+  coverAccent      String
+  coverMotif       String
+  artistId         String
+  artist           Artist          @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  assets           TrackAsset[]
+  playlistItems    PlaylistTrack[]
+  listeningEvents  ListeningHistory[]
+  downloads        Download[]
+}
+
+model TrackAsset {
+  id          String    @id @default(cuid())
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  kind        AssetKind
+  storageKey  String    @unique
+  fileName    String
+  mimeType    String
+  sizeBytes   Int?
+  isPrimary   Boolean   @default(false)
+  trackId     String
+  track       Track     @relation(fields: [trackId], references: [id], onDelete: Cascade)
+}
+
+model Playlist {
+  id          String          @id @default(cuid())
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  slug        String          @unique
+  title       String
+  description String
+  mood        String
+  coverFrom   String
+  coverTo     String
+  coverAccent String
+  coverMotif  String
+  tracks      PlaylistTrack[]
+}
+
+model PlaylistTrack {
+  playlistId String
+  trackId    String
+  position   Int
+  playlist   Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  track      Track    @relation(fields: [trackId], references: [id], onDelete: Cascade)
+
+  @@id([playlistId, trackId])
+  @@unique([playlistId, position])
+}
+
+model PremiumPlan {
+  id                    String         @id
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+  name                  String
+  priceFcfa             Int
+  cycleLabel            String
+  billingPeriod         BillingPeriod
+  durationDays          Int
+  equivalentMonthlyFcfa Int?
+  badge                 String?
+  highlighted           Boolean        @default(false)
+  features              Json
+  subscriptions         Subscription[]
+  payments              PaymentTransaction[]
+}
+
+model Subscription {
+  id          String             @id @default(cuid())
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  userId      String
+  planId      String
+  status      SubscriptionStatus @default(PENDING_PAYMENT)
+  startedAt   DateTime           @default(now())
+  endsAt      DateTime?
+  autoRenew   Boolean            @default(true)
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan        PremiumPlan        @relation(fields: [planId], references: [id], onDelete: Restrict)
+  payments    PaymentTransaction[]
+
+  @@index([userId, status, endsAt])
+}
+
+model ListeningHistory {
+  id              String   @id @default(cuid())
+  userId          String
+  trackId         String
+  listenedAt      DateTime @default(now())
+  progressPercent Int
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  track           Track    @relation(fields: [trackId], references: [id], onDelete: Cascade)
+
+  @@index([userId, listenedAt])
+}
+
+model Download {
+  id           String   @id @default(cuid())
+  userId       String
+  trackId      String
+  downloadedAt DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  track        Track    @relation(fields: [trackId], references: [id], onDelete: Cascade)
+
+  @@index([userId, downloadedAt])
+}
+
+model PaymentTransaction {
+  id                   String            @id @default(cuid())
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+  verifiedAt           DateTime?
+  reference            String            @unique
+  provider             PaymentProvider
+  methodCode           PaymentMethodCode
+  status               PaymentStatus     @default(PENDING)
+  amountFcfa           Int
+  currency             String            @default("XOF")
+  description          String
+  paymentUrl           String?
+  providerToken        String?
+  providerMethod       String?
+  providerResponse     Json?
+  metadata             Json?
+  userId               String
+  planId               String
+  subscriptionId       String?
+  user                 User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan                 PremiumPlan       @relation(fields: [planId], references: [id], onDelete: Restrict)
+  subscription         Subscription?     @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  webhookEvents        PaymentWebhookEvent[]
+
+  @@index([userId, status, createdAt])
+}
+
+model PaymentWebhookEvent {
+  id            String             @id @default(cuid())
+  createdAt     DateTime           @default(now())
+  provider      PaymentProvider
+  eventType     String
+  reference     String
+  isValidHmac   Boolean
+  payload       Json
+  transactionId String?
+  transaction   PaymentTransaction? @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+
+  @@index([reference, createdAt])
+}
